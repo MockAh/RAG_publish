@@ -229,3 +229,16 @@ def test_real_call_against_model_label(tmp_path: Path) -> None:
     )
 
     assert isinstance(result, Ping)
+
+
+def test_output_tokens_include_thoughts(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """R2 de fase 05: el razonamiento de Gemini (`thoughts_token_count`) se cobra como salida y se registra."""
+    monkeypatch.chdir(tmp_path)
+    response = _FakeResponse('{"ok": true}', prompt_tokens=17, output_tokens=3)
+    response.usage_metadata.thoughts_token_count = 146
+    client = _client(tmp_path, [response])
+
+    client.complete_json("system", "user", Ping)
+
+    conn = sqlite3.connect(tmp_path / "expertos.db")
+    assert conn.execute("SELECT input_tokens, output_tokens FROM llm_calls").fetchone() == (17, 149)

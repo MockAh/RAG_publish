@@ -1,13 +1,13 @@
 """Configuración de Redacción (fase 05).
 
 Lee variables de entorno con prefijo ``REDACCION_`` y, opcionalmente, el ``.env`` de la raíz
-del proyecto. Ningún campo es obligatorio en R1: proveedor y modelo del Verificador se fijan
-con llamadas reales en R2 (Y2), y el Orquestador y el Redactor reutilizan `expertos.llm` (Y1).
+del proyecto. Ningún campo es obligatorio en R1: proveedores y modelos
+quedaron elegidos en R2 (Y2 revisada), y los clientes se reutilizan de `expertos.llm` (Y1).
 """
 
 from pathlib import Path
 
-from pydantic import Field, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -29,8 +29,16 @@ class Settings(BaseSettings):
     max_cycles: int = Field(default=3, ge=1)
     # Y8: alarma si la proporción de piezas exentas (transición/meta-texto) supera este valor.
     exempt_alarm_ratio: float = Field(default=0.20, gt=0, lt=1)
+    # Y2 (R2): Claude es el respaldo de Verificador y Orquestador; opcional.
+    anthropic_api_key: SecretStr | None = None
     # Auditoría en disco por consulta (Y5, Y7), un subdirectorio por `consultation_id`.
     audit_dir: Path = Path("data/redaccion")
+
+    @field_validator("anthropic_api_key", mode="before")
+    @classmethod
+    def _strip_whitespace(cls, value: object) -> object:
+        """Descarta un `\\r` (CRLF de `.env`) que daría un 401 desconcertante."""
+        return value.strip() if isinstance(value, str) else value
 
     @model_validator(mode="after")
     def _writer_calls_cover_cycles(self) -> "Settings":

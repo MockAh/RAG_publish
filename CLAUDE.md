@@ -18,7 +18,9 @@ Propagaciones de fases 03 y 04 aplicadas (2026-11-06): `01` v1.3 (archivo sigue 
 **Fase 05 en curso:** spec v1 en el repo (2026-11-06); **R0 firmada (2026-11-07)**: decisiones Y1–Y14
 cerradas (plan v1, sección A; resumen al final de la spec 05). **R1 firmada (2026-11-15):** `redaccion/`
 con Settings, C6/C7 literales, registro por pieza Y7 y persistencia atómica (notas C1–C3 del registro 05;
-diagrama en `docs/05-flujo-redaccion-y-evidence.html`). Siguiente: R2 (sondeo del proveedor del Verificador).
+diagrama en `docs/05-flujo-redaccion-y-evidence.html`). **R2 firmada (2026-12-03):**
+Verificador `gemini-3.6-flash` (respaldo `claude-haiku-5-5`), Orquestador `deepseek-v4-pro` (respaldo
+`claude-sonnet-5-5`); A6–A10 del registro 05. Siguiente: R3 (Orquestador 1/2).
 Lo que sigue de esta sección es el estado final de la fase 04. 155 papers únicos en
 data/expert_vectors.npz (3 DOI-variante colapsados, ver A5/A6/E3 del registro). k=9
 elegido por inspección humana (A7/A8); asignación en la tabla `clusters` de
@@ -133,9 +135,36 @@ Toda llamada, éxito o fallo, se registra en la tabla SQLite `llm_calls`
 (`data/excavador.db`), con `provider` y `context` (JSON: para qué era la llamada).
 Diagnóstico tras un fallo: leer `llm_calls.error`, nunca relanzar (F5).
 
-## Tarea en curso: R2 — sondeo del proveedor del Verificador (sin empezar)
+## Tarea en curso: R2 — sondeo del proveedor del Verificador (FIRMADA 2026-12-03)
 
 Fila de `05-PLAN-MICROTAREAS-CONSULTA.md`: llamadas reales desde la raíz, cuota efectiva (Y2: comparar
 `gemini-3.6-flash` y `gemini-3.8-flash` con los mismos casos). **Hecho cuando:** llamada real OK con
-proveedor ≠ Redactor + fila en `llm_calls`; cuota anotada. Al empezar R2, reescribir esta sección con
-el detalle (va en el commit de R2).
+proveedor ≠ Redactor + fila en `llm_calls`; cuota anotada.
+
+- 2026-11-18: entorno verificado (`.venv` 3.12.3, 0 variables `EXPERTOS_*`/`REDACCION_*` exportadas,
+  `Settings()` con clave Gemini presente, `google-genai` 2.24.0). Sonda mínima con `GeminiClient`
+  directo (`max_retries=2`, caso «acumulación originaria invertida», esperado `not_supported`,
+  `context.task="R2-probe"`): **4/4 en 503 UNAVAILABLE** («high demand»), `llm_calls` 248–251.
+  3.6-flash falló rápido (11 s y 0,3 s); el primer intento de 3.8-flash tardó 112 s antes del 503.
+  No es 404/429: el modelo existe y la cuota no se agotó; no se cambió modelo ni código.
+- 2026-11-18 (decisión del usuario, revisa Y2): se usan **tres proveedores** (DeepSeek, Gemini, Claude);
+  quién orquesta y quién verifica se decide con pruebas. Crédito cargado en Gemini (tier de pago, crédito
+  de Cloud) y en Anthropic (prepago). Clave en `.env` como `REDACCION_ANTHROPIC_API_KEY`; SDK `anthropic`
+  2.10.0 instalado en `.venv` (falta declararlo en `pyproject.toml`).
+- Misma sonda, segunda vuelta: **4/4 OK**, todos `not_supported` (correcto), `llm_calls` 252–255:
+  `claude-haiku-5-5` 1,1 s · `claude-sonnet-5-5` 1,1 s · `gemini-3.6-flash` 2,6 s · `gemini-3.8-flash` 2,8 s.
+  Claude con cliente de sonda (`provider="anthropic"`, sin reintentos). Ojo: `GeminiClient` registra
+  `candidates_token_count`, que puede no incluir los tokens de razonamiento (se cobran como salida) — revisar.
+- Hecho: `ClaudeClient` en `expertos/llm.py` (structured outputs, reintentos 429/5xx/timeout, 8 tests;
+  prueba manual filas 256–257); `REDACCION_ANTHROPIC_API_KEY` en `redaccion.Settings`; `anthropic` en
+  `pyproject.toml`. `GeminiClient` ahora suma `thoughts_token_count` a la salida (E1 del registro 05;
+  fila 258). Registro 05: A6 (tres proveedores, Y2 revisada) y E1. Suite: 512 OK.
+- 2026-12-01: casos **firmados por el usuario** en `docs/05-R2-casos.json` (16 Verificador incl. E6 y
+  A17; 10 Orquestador). V07 reescrito a error único de alcance; O09 (reparto ambiguo C2/C6) y O10
+  (cercano no cubierto: 0 chunks con «internet»/«redes sociales»; se descartó Lacan porque el corpus sí
+  menciona el psicoanálisis). Runner: `redaccion/sondeo.py`.
+- 2026-12-03: corridas hechas (`data/r2/`, fuera de git; `llm_calls` 259–352, 0 fallos). **Decisión del
+  usuario:** Verificador `gemini-3.6-flash` (respaldo `claude-haiku-5-5`); Orquestador `deepseek-v4-pro`
+  (respaldo `claude-sonnet-5-5`). Muestra saturada: no separa por calidad (A7, A9). Cuota y saldo en A10.
+  Y2 actualizada en plan y spec 05. Suite 512 OK.
+- Siguiente: R3 (Orquestador 1/2), en otra sesión.

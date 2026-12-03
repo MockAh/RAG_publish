@@ -1,11 +1,12 @@
-"""Clientes LLM de los Expertos (Gemini y DeepSeek) tras un mismo protocolo.
+"""Clientes LLM (Gemini, DeepSeek y Claude) tras un mismo protocolo.
 
-Ambos comparten rate limiting (mínimo intervalo entre llamadas), reintentos con
+Todos comparten rate limiting (mínimo intervalo entre llamadas), reintentos con
 `tenacity` y registro de cada llamada (éxito o fallo) en SQLite; solo difieren
 en cómo generan el texto (`_generate`). `make_client(task, settings)` devuelve
 el del proveedor configurado en `EXPERTOS_LLM_PROVIDER`. Gemini se conserva
 como proveedor alternativo para D11 (Redactor y Verificador con proveedores
-distintos en fase 05).
+distintos en fase 05). `ClaudeClient` se añadió en R2 de fase 05 (tres proveedores para
+Orquestador y Verificador); `make_client` no lo devuelve: la fase 04 sigue igual.
 
 `llm_calls.context` guarda, como JSON, para qué se hizo la llamada (p. ej.
 `{"expert_id": "C3", "run_id": …, "task": "label"}`): sin él, un 503 en mitad de
@@ -19,6 +20,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Protocol, TypeVar
 
+import anthropic
 import httpx
 from google import genai
 from google.genai import errors, types
@@ -68,6 +70,12 @@ def _is_retryable(exc: BaseException) -> bool:
     if isinstance(exc, httpx.HTTPStatusError):
         return exc.response.status_code == 429 or exc.response.status_code >= 500
     if isinstance(exc, httpx.TimeoutException):
+        return True
+    # Anthropic: 429, 5xx (529 = overloaded) y timeouts. El SDK va con max_retries=0 para que cada
+    # intento pase por tenacity y quede en `llm_calls`.
+    if isinstance(exc, anthropic.APIStatusError):
+        return exc.status_code == 429 or exc.status_code >= 500
+    if isinstance(exc, anthropic.APITimeoutError):
         return True
     return False
 
@@ -228,7 +236,9 @@ class GeminiClient(_LoggedLLMClient):
         )
         usage = response.usage_metadata
         input_tokens = _to_native_int(usage.prompt_token_count) if usage else None
-        output_tokens = _to_native_int(usage.candidates_token_count) if usage else None
+        # El razonamiento llega aparte (`thoughts_token_count`) y se cobra como salida: se suma. Hasta R2
+        # de fase 05 solo se registraba `candidates_token_count` (p. ej. 3 frente a 149 reales).
+        output_tokens = _gemini_output_tokens(usage) if usage else None
         return response.text, input_tokens, output_tokens
 
 
@@ -312,6 +322,65 @@ class DeepSeekClient(_LoggedLLMClient):
         return text, _to_native_int(usage.get("prompt_tokens")), _to_native_int(usage.get("completion_tokens"))
 
 
+class ClaudeClient(_LoggedLLMClient):
+    """Cliente Claude (API de Anthropic) con structured outputs nativos.
+
+    El schema viaja en `output_config.format` (transformado por `anthropic.transform_schema`), así que
+    la salida es JSON del schema salvo corte. Se usa `messages.create` y no `messages.parse`: `parse`
+    valida al recibir y un JSON truncado reventaría antes de poder leer `stop_reason`.
+
+    `stop_reason` `max_tokens` o `refusal` → `LLMOutputError` (no se reintenta). `output_tokens` de
+    Anthropic incluye el razonamiento, que se cobra como salida. Pensamiento adaptativo por defecto del
+    modelo; `effort` (None = el del modelo) va en `output_config`.
+    """
+
+    provider = "anthropic"
+
+    def __init__(
+        self,
+        api_key: str,
+        model: str,
+        rpm: int,
+        db_path: Path,
+        max_retries: int = 5,
+        max_tokens: int = 16000,
+        effort: str | None = None,
+        client: Any | None = None,
+    ) -> None:
+        super().__init__(model, rpm, db_path, max_retries)
+        self.max_tokens = max_tokens
+        self.effort = effort
+        # max_retries=0: los reintentos los hace tenacity, para que cada intento quede en `llm_calls`.
+        self._client = client if client is not None else anthropic.Anthropic(api_key=api_key, max_retries=0)
+
+    def _generate(self, system: str, user: str, schema: type[BaseModel]) -> tuple[str, int | None, int | None]:
+        output_config: dict[str, Any] = {"format": {"type": "json_schema", "schema": anthropic.transform_schema(schema)}}
+        if self.effort is not None:
+            output_config["effort"] = self.effort
+        response = self._client.messages.create(
+            model=self.model,
+            max_tokens=self.max_tokens,
+            system=system,
+            messages=[{"role": "user", "content": user}],
+            output_config=output_config,
+        )
+        usage = response.usage
+        input_tokens = _to_native_int(usage.input_tokens) if usage else None
+        output_tokens = _to_native_int(usage.output_tokens) if usage else None
+        if response.stop_reason == "refusal":
+            raise LLMOutputError(
+                f"rechazo del modelo (stop_details={response.stop_details!r}, "
+                f"input_tokens={input_tokens}, output_tokens={output_tokens})"
+            )
+        if response.stop_reason == "max_tokens":
+            raise LLMOutputError(
+                f"respuesta truncada por max_tokens={self.max_tokens} "
+                f"(input_tokens={input_tokens}, output_tokens={output_tokens})"
+            )
+        text = "".join(block.text for block in response.content if block.type == "text")
+        return text, input_tokens, output_tokens
+
+
 def make_client(task: str, settings: Settings) -> GeminiClient | DeepSeekClient:
     """Cliente del proveedor de `settings.llm_provider` para `task` ("label" | "synthesis").
 
@@ -341,6 +410,15 @@ def make_client(task: str, settings: Settings) -> GeminiClient | DeepSeekClient:
         db_path=settings.db_path,
         max_retries=settings.llm_max_retries,
     )
+
+
+def _gemini_output_tokens(usage: Any) -> int | None:
+    """Salida facturable de Gemini: respuesta + razonamiento (`None` si el SDK no da ninguno)."""
+    candidates = _to_native_int(usage.candidates_token_count)
+    thoughts = _to_native_int(getattr(usage, "thoughts_token_count", None))
+    if candidates is None and thoughts is None:
+        return None
+    return (candidates or 0) + (thoughts or 0)
 
 
 def _to_native_int(value: Any) -> int | None:

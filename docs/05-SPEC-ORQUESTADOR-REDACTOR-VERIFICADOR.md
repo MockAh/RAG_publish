@@ -69,7 +69,7 @@ Resumen; el detalle y las razones están en `05-PLAN-MICROTAREAS-CONSULTA.md`, s
 | # | Decisión |
 |---|---|
 | Y1 | Paquete `redaccion/` (prefijo `REDACCION_`, `extra="ignore"`); reutiliza `expertos.llm` y `answer_question`. Produce **secciones verificadas**, no el artículo ensamblado. `interaccion/` reservado para una fase futura de discusión previa |
-| Y2 | Verificador con **Gemini**; Orquestador y Redactor con **DeepSeek** (D11). Modelo de Gemini (3.6-flash frente a 3.8-flash) elegido en R2 con llamadas reales. Tier de pago, si hace falta, con el crédito de Google AI Pro |
+| Y2 | Revisada en R2 (2026-12-03): Verificador **`gemini-3.6-flash`** (respaldo `claude-haiku-5-5`); Orquestador **`deepseek-v4-pro`** (respaldo `claude-sonnet-5-5`); Redactor con **DeepSeek** (D11). Tiers de pago, ~100 MXN por API por ahora (A6–A10 del registro) |
 | Y3 | Tamaño de bandeja del Verificador parametrizable (1 = pieza por pieza, N = charola). Arranque con charola; R11–R12 comparan ambos. `chunk_not_found` por código. En ciclos 2–3 solo se re-verifica lo que cambió |
 | Y4 | El Redactor recibe solo claims de `evidence` + texto completo de cada chunk (`from_abstract` visible) + `gaps`. La prosa de `answer` no entra (A26); alternativa B solo si R13 muestra secciones pobres |
 | Y5 | El código retira toda cita a un `chunk_id` fuera de `evidence` → ⟨sin fuente⟩, y registra cada retirada |
