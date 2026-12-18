@@ -20,7 +20,8 @@ cerradas (plan v1, sección A; resumen al final de la spec 05). **R1 firmada (20
 con Settings, C6/C7 literales, registro por pieza Y7 y persistencia atómica (notas C1–C3 del registro 05;
 diagrama en `docs/05-flujo-redaccion-y-evidence.html`). **R2 firmada (2026-12-03):**
 Verificador `gemini-3.6-flash` (respaldo `claude-haiku-5-5`), Orquestador `deepseek-v4-pro` (respaldo
-`claude-sonnet-5-5`); A6–A10 del registro 05. Siguiente: R3 (Orquestador 1/2).
+`claude-sonnet-5-5`); A6–A10 del registro 05. **R3 firmada (2026-12-18):** `redaccion/orchestrator.py`
+(ruteo con validación por código, nivel 1 de Y10; C4–C6 y A11 del registro 05). Siguiente: R4 (Orquestador 2/2).
 Lo que sigue de esta sección es el estado final de la fase 04. 155 papers únicos en
 data/expert_vectors.npz (3 DOI-variante colapsados, ver A5/A6/E3 del registro). k=9
 elegido por inspección humana (A7/A8); asignación en la tabla `clusters` de
@@ -135,36 +136,40 @@ Toda llamada, éxito o fallo, se registra en la tabla SQLite `llm_calls`
 (`data/excavador.db`), con `provider` y `context` (JSON: para qué era la llamada).
 Diagnóstico tras un fallo: leer `llm_calls.error`, nunca relanzar (F5).
 
-## Tarea en curso: R2 — sondeo del proveedor del Verificador (FIRMADA 2026-12-03)
+## Tarea en curso: R3 — Orquestador 1/2 (FIRMADA 2026-12-18)
 
-Fila de `05-PLAN-MICROTAREAS-CONSULTA.md`: llamadas reales desde la raíz, cuota efectiva (Y2: comparar
-`gemini-3.6-flash` y `gemini-3.8-flash` con los mismos casos). **Hecho cuando:** llamada real OK con
-proveedor ≠ Redactor + fila en `llm_calls`; cuota anotada.
+Fila de `05-PLAN-MICROTAREAS-CONSULTA.md`: lee `map_text`, descompone y asigna 1–4 Expertos; nivel 1 de
+Y10. **Hecho cuando:** test con LLM simulado: una pregunta fuera del mapa da una declaración y no llama a
+ningún Experto.
 
-- 2026-11-18: entorno verificado (`.venv` 3.12.3, 0 variables `EXPERTOS_*`/`REDACCION_*` exportadas,
-  `Settings()` con clave Gemini presente, `google-genai` 2.24.0). Sonda mínima con `GeminiClient`
-  directo (`max_retries=2`, caso «acumulación originaria invertida», esperado `not_supported`,
-  `context.task="R2-probe"`): **4/4 en 503 UNAVAILABLE** («high demand»), `llm_calls` 248–251.
-  3.6-flash falló rápido (11 s y 0,3 s); el primer intento de 3.8-flash tardó 112 s antes del 503.
-  No es 404/429: el modelo existe y la cuota no se agotó; no se cambió modelo ni código.
-- 2026-11-18 (decisión del usuario, revisa Y2): se usan **tres proveedores** (DeepSeek, Gemini, Claude);
-  quién orquesta y quién verifica se decide con pruebas. Crédito cargado en Gemini (tier de pago, crédito
-  de Cloud) y en Anthropic (prepago). Clave en `.env` como `REDACCION_ANTHROPIC_API_KEY`; SDK `anthropic`
-  2.10.0 instalado en `.venv` (falta declararlo en `pyproject.toml`).
-- Misma sonda, segunda vuelta: **4/4 OK**, todos `not_supported` (correcto), `llm_calls` 252–255:
-  `claude-haiku-5-5` 1,1 s · `claude-sonnet-5-5` 1,1 s · `gemini-3.6-flash` 2,6 s · `gemini-3.8-flash` 2,8 s.
-  Claude con cliente de sonda (`provider="anthropic"`, sin reintentos). Ojo: `GeminiClient` registra
-  `candidates_token_count`, que puede no incluir los tokens de razonamiento (se cobran como salida) — revisar.
-- Hecho: `ClaudeClient` en `expertos/llm.py` (structured outputs, reintentos 429/5xx/timeout, 8 tests;
-  prueba manual filas 256–257); `REDACCION_ANTHROPIC_API_KEY` en `redaccion.Settings`; `anthropic` en
-  `pyproject.toml`. `GeminiClient` ahora suma `thoughts_token_count` a la salida (E1 del registro 05;
-  fila 258). Registro 05: A6 (tres proveedores, Y2 revisada) y E1. Suite: 512 OK.
-- 2026-12-01: casos **firmados por el usuario** en `docs/05-R2-casos.json` (16 Verificador incl. E6 y
-  A17; 10 Orquestador). V07 reescrito a error único de alcance; O09 (reparto ambiguo C2/C6) y O10
-  (cercano no cubierto: 0 chunks con «internet»/«redes sociales»; se descartó Lacan porque el corpus sí
-  menciona el psicoanálisis). Runner: `redaccion/sondeo.py`.
-- 2026-12-03: corridas hechas (`data/r2/`, fuera de git; `llm_calls` 259–352, 0 fallos). **Decisión del
-  usuario:** Verificador `gemini-3.6-flash` (respaldo `claude-haiku-5-5`); Orquestador `deepseek-v4-pro`
-  (respaldo `claude-sonnet-5-5`). Muestra saturada: no separa por calidad (A7, A9). Cuota y saldo en A10.
-  Y2 actualizada en plan y spec 05. Suite 512 OK.
-- Siguiente: R3 (Orquestador 1/2), en otra sesión.
+Punto de partida (R2): el prompt `ORCHESTRATOR_SYSTEM` y el schema `OrchestratorOutput` de
+`redaccion/sondeo.py` dieron 10/10 con `deepseek-v4-pro` (A9). Orquestador `deepseek-v4-pro`, respaldo
+`claude-sonnet-5-5` (Y2). La clave de DeepSeek vive en `EXPERTOS_DEEPSEEK_API_KEY` (se reutiliza
+`expertos.config.Settings`, Y1); la de Claude, en `REDACCION_ANTHROPIC_API_KEY`.
+
+Alcance de R3 (R4 hace la consulta en paralelo, el nivel 2 de Y10 y la prueba de ruteo real):
+- `redaccion/orchestrator.py`: una llamada (tope Y11 = 1) con `map_text` del mapa vigente; el código
+  valida la salida del LLM y registra lo descartado (patrón X3/Y5); `consultation_id` en el `context`
+  de `llm_calls` (Y11); plan de ruteo guardado en `{audit_dir}/{consultation_id}/`.
+- El paso a los Expertos entra como función inyectada: R3 solo garantiza que no se llama si no hay ruteo.
+- Tests en `tests/redaccion/test_redaccion_orchestrator.py` con LLM simulado; prueba manual desde la raíz
+  con 1–2 llamadas reales (regla 10).
+
+Decisiones de diseño **confirmadas por el usuario (2026-12-16)**; detalle en C4–C6 del registro 05:
+- Se descarta y se registra, no se repara: `expert_id` fuera del mapa, sub-pregunta vacía, Experto
+  repetido, más de 4 (se quedan los primeros válidos), asignaciones con `covered=false` (prevalece la
+  declaración). `covered=true` sin asignaciones válidas → nivel 1 con causa `no_valid_assignments`.
+- Respaldo `claude-sonnet-5-5` solo por configuración (`REDACCION_ORCHESTRATOR_PROVIDER=anthropic`).
+- Prompt de R2 literal; un test lo compara con `redaccion/sondeo.py`.
+
+Pendientes sueltos (mismo día, decisión del usuario): A26 absorbida por Y4 y el Verificador (E2); casos
+y regla de decisión de R4 firmados antes de correr (D4); test de Y9 con los 7 `contradicts` reales en R5
+(D5); precio de DeepSeek al empezar R10 (D3); presupuesto de Gemini con precio doble desde el 2027-01-01
+(riesgos del plan).
+
+Hecho (2026-12-16): `redaccion/orchestrator.py` (`plan_routing`, `orchestrate` con `ask_expert`
+inyectado, `RoutingPlan`, `save_routing_plan`, `make_orchestrator_client`); `redaccion/__main__.py` con
+`route` para la prueba manual; campos `orchestrator_*` en `redaccion.Settings`; 26 casos de test en
+`test_redaccion_orchestrator.py`. Suite: 538 OK. Prueba manual desde la raíz (A11): `llm_calls` 353–354,
+masa madre → `declared_by_llm`, ethos barroco/blanquitud → C1, C3, C4.
+Firmada por el usuario el 2026-12-18. Siguiente: R4 (Orquestador 2/2), en otra sesión.

@@ -6,6 +6,7 @@ quedaron elegidos en R2 (Y2 revisada), y los clientes se reutilizan de `expertos
 """
 
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -31,13 +32,22 @@ class Settings(BaseSettings):
     exempt_alarm_ratio: float = Field(default=0.20, gt=0, lt=1)
     # Y2 (R2): Claude es el respaldo de Verificador y Orquestador; opcional.
     anthropic_api_key: SecretStr | None = None
+    # Orquestador (R3): `deepseek-v4-pro` por R2 (A9); el respaldo se elige aquí, sin cambio automático.
+    # La clave de DeepSeek es la de Expertos (`EXPERTOS_DEEPSEEK_API_KEY`, Y1).
+    orchestrator_provider: Literal["deepseek", "anthropic"] = "deepseek"
+    orchestrator_model_deepseek: str = "deepseek-v4-pro"
+    orchestrator_model_anthropic: str = "claude-sonnet-5-5"
+    orchestrator_rpm: int = Field(default=10, ge=1)
     # Auditoría en disco por consulta (Y5, Y7), un subdirectorio por `consultation_id`.
     audit_dir: Path = Path("data/redaccion")
 
-    @field_validator("anthropic_api_key", mode="before")
+    @field_validator(
+        "anthropic_api_key", "orchestrator_provider", "orchestrator_model_deepseek", "orchestrator_model_anthropic",
+        mode="before",
+    )
     @classmethod
     def _strip_whitespace(cls, value: object) -> object:
-        """Descarta un `\\r` (CRLF de `.env`) que daría un 401 desconcertante."""
+        """Descarta un `\\r` (CRLF de `.env`) que daría un 401/404 desconcertante."""
         return value.strip() if isinstance(value, str) else value
 
     @model_validator(mode="after")

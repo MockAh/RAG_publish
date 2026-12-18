@@ -20,6 +20,9 @@ def test_defaults_without_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -
     assert settings.max_cycles == 3  # C7
     assert settings.exempt_alarm_ratio == 0.20  # Y8
     assert settings.audit_dir == Path("data/redaccion")
+    assert settings.orchestrator_provider == "deepseek"  # Y2 (R2, A9)
+    assert settings.orchestrator_model_deepseek == "deepseek-v4-pro"
+    assert settings.orchestrator_model_anthropic == "claude-sonnet-5-5"
 
 
 def test_shared_dotenv_with_foreign_prefixes_is_ignored(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

@@ -70,6 +70,9 @@ R0 ─► R1 ─► R2 ─► R3 ─► R4 ─► R5 ─► R6 ─► R7 ─► 
 - **Presupuesto del Verificador (Y2/Y3/Y11).** R2 (A10): tier de pago, 1 000 RPM y 10 000
   peticiones/día, así que la cuota ya no limita (las cifras de Y11 sobre 20/día quedan superadas).
   Limita el saldo: ~100 MXN por API. El 503 por demanda sigue siendo posible (A6): hay respaldo.
+- **Precio de Gemini ×2 desde el 2027-01-01 (anotado en R3, 2026-12-16).** `gemini-3.6-flash` pasa de
+  0,75 / 3,75 a 1,50 / 7,50 USD por 1M tokens (entrada / salida). R11–R12 no llegan antes de esa fecha:
+  el presupuesto se calcula con el precio doble (~0,0040 USD por pieza, una por llamada, frente a 0,0020 de A10).
 - **El alcance es la falla residual conocida** (criterio 4). El corpus es de humanidades: los
   «alcances» rara vez son poblaciones o magnitudes. Son atribuciones (quién sostiene qué) y
   matices de tesis. Las pruebas de R12 deben construirse con ese tipo de sobregeneralización.

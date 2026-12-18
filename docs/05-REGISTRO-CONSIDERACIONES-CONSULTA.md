@@ -2,7 +2,7 @@
 
 > Compañero del plan de micro-tareas (`05-PLAN-MICROTAREAS-CONSULTA.md`).
 > Recoge hallazgos, deuda aceptada y herencias entre micro-tareas.
-> Estado: **fase en curso** · R0 firmada (2026-11-07), R1 firmada (2026-11-15), R2 firmada (2026-12-03), plan v1.
+> Estado: **fase en curso** · R0 firmada (2026-11-07), R1 firmada (2026-11-15), R2 firmada (2026-12-03), R3 firmada (2026-12-18), plan v1.
 
 ---
 
@@ -55,6 +55,10 @@
   Saldo: el usuario pide asumir 100 MXN en total en cada API, por ahora. El límite práctico es el
   saldo, no la cuota. Los `rpm=5`/`rpm=20` del sondeo son propios. Coste medido por pieza, una por
   llamada: 0,0020 USD (`gemini-3.6-flash`; se duplica el 2027-01-01) y 0,0003 USD (`claude-haiku-5-5`).
+- **A11 · Prueba manual del Orquestador (R3, 2026-12-16).** `python -m redaccion route` desde la raíz,
+  `deepseek-v4-pro`, `llm_calls` 353–354, 0 fallos, `consultation_id` en `context`. «Masa madre» (O07 de R2)
+  → `declared_by_llm`, con sugerencia de ingesta; 1 971/161 tokens, 2,2 s. «Ethos barroco y blanquitud»
+  (O06) → C1, C3 y C4, sin descartes; 1 981/865 tokens, 6,8 s. Auditoría en `data/redaccion/{id}/routing.json`.
 
 ## B · Deuda técnica aceptada
 
@@ -70,12 +74,33 @@
 - **C3 · `PieceRecord.status="unverified"` admite veredictos parciales o ninguno (R1).** Es el
   corte por presupuesto (Y11) o el agotamiento de ciclos. Los estados `verified`/`failed` sí
   exigen un veredicto por cada `chunk_id` citado (Y7).
+- **C4 · El Orquestador descarta y registra, no repara (R3; decisión del usuario, 2026-12-16).** En
+  `RoutingPlan.discarded`, con causa: `expert_id` fuera del mapa (sin normalizar: `c2` no es `C2`),
+  sub-pregunta vacía, Experto repetido (una sub-pregunta por Experto), más de `max_experts` (se
+  conservan los primeros válidos) y asignaciones con `covered=false` (prevalece la declaración; el
+  caso contrario lo atrapa el nivel 2 de Y10). `covered=true` sin ninguna asignación válida es nivel 1
+  con causa propia (`no_valid_assignments`) y texto fijo, porque la `note` del LLM decía que sí cubría;
+  R14 la separa de `declared_by_llm`. `draft` guarda la salida cruda.
+- **C5 · El respaldo del Orquestador no entra solo (R3).** `claude-sonnet-5-5` se elige con
+  `REDACCION_ORCHESTRATOR_PROVIDER=anthropic`; no hay cambio automático ante un fallo de DeepSeek.
+  Se añade si las corridas muestran fallos reales (medir antes de agregar complejidad).
+- **C6 · Prompt del Orquestador congelado (R3).** Es el de R2, literal; un test lo compara con
+  `redaccion/sondeo.py`. Cambiarlo exige volver a medir (A9).
 
 ## D · Verificaciones pospuestas
 
 - **D1 · Segmentadores externos (Y6).** pySBD/Punkt citados como candidatos, sin probar: su
   soporte de español se verifica con ejecución real en R6 antes de depender de ellos.
 - **D2 · Numeración de vecinos (A3)** → R9.
+- **D3 · Precio de DeepSeek sin anotar (R3).** El reporte de R2 solo da tokens. R10 lo necesita para el
+  coste por pedido: consultarlo y anotarlo con fecha al empezar R10.
+- **D4 · Ruteo de R4 (Y14): firmar antes de correr (R3; decisión del usuario, 2026-12-16).** Las
+  preguntas, los Expertos esperados y la regla de decisión (por ejemplo, «≥ 2 errores de ruteo
+  concentrados en C1 o C8 → se añade el aviso de `coherent`») se firman antes de la corrida, como en
+  R2 (A8): un umbral fijado después de ver los resultados puede acomodarse a ellos.
+- **D5 · Y9 se prueba con los 7 `contradicts` reales (R3 → R5).** El test de R5 usa los 2 pares con
+  gemelo (C6, C8) y los 5 solos (C0, C1, C2, C4 ×2) de A1, no casos inventados. Las claims de C5 traen
+  `stance`, así que la regla se aplica por código.
 
 ## E · Cuestiones que tocan otras fases
 
@@ -83,6 +108,9 @@
   `candidates_token_count`; Gemini da el razonamiento aparte (`thoughts_token_count`) y lo cobra
   como salida (sonda: 3 registrados frente a 149 reales). Corregido: se suman ambos (fila 258).
   Las filas Gemini anteriores (fase 04, A13) subestiman la salida; no se reescriben.
+- **E2 · A26 de fase 04 queda absorbida (R3; decisión del usuario, 2026-12-16).** La prosa de `answer`
+  no llega al Redactor (Y4), y la fidelidad de cada claim se mide sin trabajo aparte: el Verificador
+  juzga cada oración contra el chunk que cita. No se mide por separado. La cita textual se mide en R13.
 
 ## F · Higiene de proceso
 
@@ -99,3 +127,4 @@ y `llm_calls.error` antes de relanzar algo que gasta cuota).
 | R0 | Decisiones Y1–Y14 | ✅ 2026-11-07 |
 | R1 | Bootstrap `redaccion/` | ✅ 2026-11-15 |
 | R2 | Sondeo del proveedor del Verificador (y Orquestador) | ✅ 2026-12-03 |
+| R3 | Orquestador 1/2 | ✅ 2026-12-18 |
