@@ -15,14 +15,18 @@ nada se repara:
 - `covered=true` sin ninguna asignación válida → declaración de nivel 1 con su propia causa
   (`no_valid_assignments`), para que R14 la distinga de un «no cubre» genuino (`declared_by_llm`).
 
-Nivel 1 de Y10: si el plan no cubre la pregunta, `orchestrate` no llama a ningún Experto. Cómo se
-consulta a cada Experto (en paralelo, nivel 2 de Y10) lo hace R4: aquí entra como función inyectada.
+Nivel 1 de Y10: si el plan no cubre la pregunta, `orchestrate` no llama a ningún Experto. Si cubre,
+consulta a los asignados en paralelo (R4), cada uno en su hilo; la consulta concreta entra como función
+inyectada (`redaccion.consultation.ExpertConsultant` en producción). Un Experto que falla no tumba a
+los demás: su error queda en su `ExpertCall`. El nivel 2 de Y10 lo decide `redaccion.consultation`.
 """
 
 from __future__ import annotations
 
+import logging
 import uuid
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -38,6 +42,8 @@ from redaccion.config import Settings as RedaccionSettings
 from redaccion.persistence import consultation_dir, save_record
 
 R = TypeVar("R")
+
+logger = logging.getLogger(__name__)
 
 ROUTING_FILENAME = "routing.json"
 
@@ -126,12 +132,21 @@ class RoutingPlan(BaseModel):
 
 
 @dataclass(frozen=True)
+class ExpertCall(Generic[R]):
+    """Resultado de consultar a un Experto: `result` o `error` (tipo y mensaje), nunca ambos."""
+
+    assignment: Assignment
+    result: R | None
+    error: str | None
+
+
+@dataclass(frozen=True)
 class OrchestrationResult(Generic[R]):
-    """Plan + lo que devolvieron los Expertos (vacío si el plan no cubre). No se persiste entero:
-    el plan va a `routing.json` y cada respuesta, a su propia auditoría (R4)."""
+    """Plan + una `ExpertCall` por asignación, en el orden del plan (vacío si el plan no cubre).
+    No se persiste entero: el plan va a `routing.json` y cada consulta, a su propia auditoría."""
 
     plan: RoutingPlan
-    answers: list[R]
+    calls: list[ExpertCall[R]]
 
 
 def build_orchestrator_prompt(synthesis_map: SynthesisMap) -> str:
@@ -218,6 +233,26 @@ def plan_routing(
     )
 
 
+def consult_in_parallel(assignments: list[Assignment], ask_expert: Callable[[Assignment], R]) -> list[ExpertCall[R]]:
+    """Un hilo por asignación (son ≤ 4, Y11). El orden de salida es el de `assignments`.
+
+    Se captura cualquier excepción de un Experto: queda registrada con su tipo y no se reintenta
+    (los reintentos ante 429/5xx ya los hace el cliente LLM).
+    """
+    if not assignments:
+        return []
+
+    def one(a: Assignment) -> ExpertCall[R]:
+        try:
+            return ExpertCall(assignment=a, result=ask_expert(a), error=None)
+        except Exception as exc:  # se registra y se sigue: el pedido decide con lo que haya
+            logger.warning("%s: la consulta falló: %s", a.expert_id, exc)
+            return ExpertCall(assignment=a, result=None, error=f"{type(exc).__name__}: {exc}")
+
+    with ThreadPoolExecutor(max_workers=len(assignments), thread_name_prefix="experto") as pool:
+        return list(pool.map(one, assignments))
+
+
 def orchestrate(
     question: str,
     synthesis_map: SynthesisMap,
@@ -228,16 +263,12 @@ def orchestrate(
     consultation_id: str,
     max_experts: int = 4,
 ) -> OrchestrationResult[R]:
-    """Ruteo + consulta. Nivel 1 de Y10: si el plan no cubre, `ask_expert` no se llama.
-
-    En R3 la consulta es secuencial y `ask_expert` es cualquier función; R4 la hace en paralelo
-    con `answer_question` y añade el nivel 2.
-    """
+    """Ruteo + consulta en paralelo. Nivel 1 de Y10: si el plan no cubre, `ask_expert` no se llama."""
     plan = plan_routing(
         question, synthesis_map, llm_client, model=model, consultation_id=consultation_id, max_experts=max_experts
     )
-    answers = [ask_expert(a) for a in plan.assignments] if plan.covered else []
-    return OrchestrationResult(plan=plan, answers=answers)
+    calls = consult_in_parallel(plan.assignments, ask_expert) if plan.covered else []
+    return OrchestrationResult(plan=plan, calls=calls)
 
 
 def save_routing_plan(plan: RoutingPlan, audit_dir: Path) -> Path:

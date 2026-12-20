@@ -140,6 +140,25 @@ def test_claim_with_foreign_chunk_id_is_discarded_whole_and_others_survive() -> 
     assert "doi:z#body#9" in discarded.reason
 
 
+def test_bracketed_chunk_id_is_unwrapped_only_when_the_inner_id_is_exact() -> None:
+    """A12 (fase 05): el LLM copió `[id]` tal como lo muestra `format_passages`."""
+    llm = DummyLLM(
+        [
+            _claim("Con corchetes.", [f"[{A}]"]),
+            _claim("Corchetes alrededor de un id ajeno.", ["[doi:z#body#9]"]),
+            _claim("Corchetes con espacio.", [f"[ {B}]"]),
+            _claim("Medio corchete.", [f"[{B}"]),
+        ]
+    )
+
+    synthesis, audit = _draft(llm)
+
+    assert [(c.text, c.supporting_chunks) for c in synthesis.key_claims] == [("Con corchetes.", [A])]
+    assert [d.claim.text for d in audit.discarded] == [
+        "Corchetes alrededor de un id ajeno.", "Corchetes con espacio.", "Medio corchete."
+    ]
+
+
 def test_empty_supporting_chunks_is_rejected_by_the_model_and_discarded() -> None:
     with pytest.raises(ValidationError):
         Claim(text="Sin soporte.", supporting_chunks=[], stance="supports")

@@ -21,7 +21,10 @@ con Settings, C6/C7 literales, registro por pieza Y7 y persistencia atómica (no
 diagrama en `docs/05-flujo-redaccion-y-evidence.html`). **R2 firmada (2026-12-03):**
 Verificador `gemini-3.6-flash` (respaldo `claude-haiku-5-5`), Orquestador `deepseek-v4-pro` (respaldo
 `claude-sonnet-5-5`); A6–A10 del registro 05. **R3 firmada (2026-12-18):** `redaccion/orchestrator.py`
-(ruteo con validación por código, nivel 1 de Y10; C4–C6 y A11 del registro 05). Siguiente: R4 (Orquestador 2/2).
+(ruteo con validación por código, nivel 1 de Y10; C4–C6 y A11 del registro 05). **R4 firmada (2026-12-20):**
+consulta paralela a los Expertos (`redaccion/consultation.py`), niveles 1–2 de Y10, ruteo real 14/15
+(`redaccion/ruteo.py`, A12–A15, C7–C8, E3 del registro 05). Pendientes: D6 (A14, mapa) y D7 (ingesta
+continua, candidata a fase 06), ambos a decisión del usuario. Siguiente: R5.
 Lo que sigue de esta sección es el estado final de la fase 04. 155 papers únicos en
 data/expert_vectors.npz (3 DOI-variante colapsados, ver A5/A6/E3 del registro). k=9
 elegido por inspección humana (A7/A8); asignación en la tabla `clusters` de
@@ -136,40 +139,38 @@ Toda llamada, éxito o fallo, se registra en la tabla SQLite `llm_calls`
 (`data/excavador.db`), con `provider` y `context` (JSON: para qué era la llamada).
 Diagnóstico tras un fallo: leer `llm_calls.error`, nunca relanzar (F5).
 
-## Tarea en curso: R3 — Orquestador 1/2 (FIRMADA 2026-12-18)
+## Tarea en curso: R4 — Orquestador 2/2 (iniciada 2026-12-18; FIRMADA 2026-12-20)
 
-Fila de `05-PLAN-MICROTAREAS-CONSULTA.md`: lee `map_text`, descompone y asigna 1–4 Expertos; nivel 1 de
-Y10. **Hecho cuando:** test con LLM simulado: una pregunta fuera del mapa da una declaración y no llama a
-ningún Experto.
+En la misma sesión que R3, por decisión del usuario (excepción a la regla 1).
 
-Punto de partida (R2): el prompt `ORCHESTRATOR_SYSTEM` y el schema `OrchestratorOutput` de
-`redaccion/sondeo.py` dieron 10/10 con `deepseek-v4-pro` (A9). Orquestador `deepseek-v4-pro`, respaldo
-`claude-sonnet-5-5` (Y2). La clave de DeepSeek vive en `EXPERTOS_DEEPSEEK_API_KEY` (se reutiliza
-`expertos.config.Settings`, Y1); la de Claude, en `REDACCION_ANTHROPIC_API_KEY`.
+Fila de `05-PLAN-MICROTAREAS-CONSULTA.md`: consulta a los Expertos (paralelo) vía `answer_question`;
+nivel 2 y caso intermedio de Y10; prueba de ruteo real (Y14), con preguntas dirigidas a C1, C7 y C8.
+**Hecho cuando:** test con store simulado + preguntas reales ruteadas a mano; aciertos de ruteo anotados
+por Experto.
 
-Alcance de R3 (R4 hace la consulta en paralelo, el nivel 2 de Y10 y la prueba de ruteo real):
-- `redaccion/orchestrator.py`: una llamada (tope Y11 = 1) con `map_text` del mapa vigente; el código
-  valida la salida del LLM y registra lo descartado (patrón X3/Y5); `consultation_id` en el `context`
-  de `llm_calls` (Y11); plan de ruteo guardado en `{audit_dir}/{consultation_id}/`.
-- El paso a los Expertos entra como función inyectada: R3 solo garantiza que no se llama si no hay ruteo.
-- Tests en `tests/redaccion/test_redaccion_orchestrator.py` con LLM simulado; prueba manual desde la raíz
-  con 1–2 llamadas reales (regla 10).
+Plan:
+- `redaccion/consultation.py`: `ask_expert` real sobre `answer_question` sin tocar `expertos/`; un cliente
+  LLM por hilo (sqlite no cruza hilos), retrieval serializado con un candado; `consultation_id` añadido al
+  `context` de cada llamada con un envoltorio del cliente (Y11). Auditoría por Experto en
+  `{audit_dir}/{consultation_id}/`.
+- Nivel 2 y caso intermedio de Y10 por código; un Experto que falla no cuenta como «fuera de corpus».
+- Prueba de ruteo (D4): casos, Expertos esperados y regla de decisión de E7 **firmados antes de correr**,
+  en `docs/05-R4-casos.json`.
+- Hallazgo previo (2026-12-18, conteo en chunks): Quijano está en C1 (22 chunks) y casi no en C8 (2),
+  aunque el mapa lo pone en C8; «colonialidad» C1 21; «comunicación» C6 27, C8 0.
 
-Decisiones de diseño **confirmadas por el usuario (2026-12-16)**; detalle en C4–C6 del registro 05:
-- Se descarta y se registra, no se repara: `expert_id` fuera del mapa, sub-pregunta vacía, Experto
-  repetido, más de 4 (se quedan los primeros válidos), asignaciones con `covered=false` (prevalece la
-  declaración). `covered=true` sin asignaciones válidas → nivel 1 con causa `no_valid_assignments`.
-- Respaldo `claude-sonnet-5-5` solo por configuración (`REDACCION_ORCHESTRATOR_PROVIDER=anthropic`).
-- Prompt de R2 literal; un test lo compara con `redaccion/sondeo.py`.
+Decisión del usuario (2026-12-18): un Experto **aporta** si da evidencia y `confidence` ≠ `low` (C7).
 
-Pendientes sueltos (mismo día, decisión del usuario): A26 absorbida por Y4 y el Verificador (E2); casos
-y regla de decisión de R4 firmados antes de correr (D4); test de Y9 con los 7 `contradicts` reales en R5
-(D5); precio de DeepSeek al empezar R10 (D3); presupuesto de Gemini con precio doble desde el 2027-01-01
-(riesgos del plan).
-
-Hecho (2026-12-16): `redaccion/orchestrator.py` (`plan_routing`, `orchestrate` con `ask_expert`
-inyectado, `RoutingPlan`, `save_routing_plan`, `make_orchestrator_client`); `redaccion/__main__.py` con
-`route` para la prueba manual; campos `orchestrator_*` en `redaccion.Settings`; 26 casos de test en
-`test_redaccion_orchestrator.py`. Suite: 538 OK. Prueba manual desde la raíz (A11): `llm_calls` 353–354,
-masa madre → `declared_by_llm`, ethos barroco/blanquitud → C1, C3, C4.
-Firmada por el usuario el 2026-12-18. Siguiente: R4 (Orquestador 2/2), en otra sesión.
+Hecho (2026-12-19): `orchestrate` consulta en paralelo (`ExpertCall` con `error` por Experto);
+`redaccion/consultation.py` (`ExpertConsultant`, `summarize` con estados `out_of_map`/`out_of_corpus`/
+`partial`/`complete`/`failed`, `answers_for_writer`); `redaccion/ruteo.py` + `python -m redaccion ruteo
+run|report` (se niega a correr sin casos firmados); `python -m redaccion consult`. Suite: 565 OK.
+Prueba manual (A13, `llm_calls` 355–362): paralelo real; O06 `partial`. Hallazgos: A12 (C1 copió los
+`chunk_id` con corchetes y perdió sus 8 claims; corrección de fondo en `expertos/` pendiente de decisión),
+A14 (el mapa describe mal dónde están Quijano, colonialidad y comunicación).
+2026-12-19: casos Q01–Q08 y regla E7 **firmados por el usuario**. A12 corregido en
+`expertos/synthesis.validate_claims` (quita `[id]` solo si el id interior es exacto; E3). Prueba de
+ruteo (A15, `llm_calls` 363–377): **14/15**; C1 5/5, C7 3/3, C8 3/4; único fallo Q07 → C8 por A14.
+Regla E7: 1 fallo → no se añade el aviso de `coherent` (Y14 cerrada). A13 (coste por Experto) → R10.
+Suite: 566 OK. **Firmada por el usuario el 2026-12-20.** D6 (A14) sigue a decisión del usuario; la
+propuesta de ingesta continua quedó como D7 del registro. La próxima sesión reescribe esta sección para R5.

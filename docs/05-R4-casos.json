@@ -1,0 +1,195 @@
+{
+  "_estado": "FIRMADO por el usuario el 2026-12-19 (casos Q01–Q08 y regla E7; los R2-* ya estaban firmados en R2). No se cambian tras ver resultados (D4).",
+  "_puntuacion": "Igual que R2: covered coincide; must_include ⊆ asignados; si hay must_include_one_of, al menos uno asignado; 1–4 Expertos. Por Experto: acierto si un Experto esperado (must_include) aparece entre los asignados. Se anotan también los Expertos de más (coste, Y11).",
+  "_regla_E7": "Si >= 2 de los casos con target C1 o C8 fallan según la puntuación, hay causa documentada para añadir al mapa el aviso de coherent (E7/Y14) y se decide cómo en otra tarea. Con 0–1 fallos, no se añade. Los fallos de C7 se anotan pero no cuentan para E7 (C7 es coherent=true).",
+  "cases": [
+    {
+      "id": "R2-O01",
+      "target": "C8",
+      "question": "¿Por qué Echeverría considera metafísico a Sartre?",
+      "expected": {
+        "covered": true,
+        "must_include": [
+          "C8"
+        ]
+      },
+      "basis": "Caso firmado en R2 (A9), reutilizado sin cambios."
+    },
+    {
+      "id": "R2-O02",
+      "target": "C7",
+      "question": "¿Quiénes participaron en la mesa sobre Benjamin del homenaje?",
+      "expected": {
+        "covered": true,
+        "must_include": [
+          "C7"
+        ]
+      },
+      "basis": "Caso firmado en R2 (A9), reutilizado sin cambios."
+    },
+    {
+      "id": "R2-O03",
+      "target": null,
+      "question": "¿Qué significa transnaturalización?",
+      "expected": {
+        "covered": true,
+        "must_include": [
+          "C6"
+        ]
+      },
+      "basis": "Caso firmado en R2 (A9), reutilizado sin cambios."
+    },
+    {
+      "id": "R2-O04",
+      "target": null,
+      "question": "¿Qué modelos de oposición entre campo y ciudad propone Echeverría?",
+      "expected": {
+        "covered": true,
+        "must_include": [
+          "C5"
+        ]
+      },
+      "basis": "Caso firmado en R2 (A9), reutilizado sin cambios."
+    },
+    {
+      "id": "R2-O05",
+      "target": "C1",
+      "question": "¿Qué entiende Echeverría por blanquitud?",
+      "expected": {
+        "covered": true,
+        "must_include": [
+          "C1"
+        ]
+      },
+      "basis": "Caso firmado en R2 (A9), reutilizado sin cambios."
+    },
+    {
+      "id": "R2-O06",
+      "target": "C1",
+      "question": "Escribe una sección que compare el ethos barroco con la blanquitud en la obra de Echeverría.",
+      "expected": {
+        "covered": true,
+        "must_include": [
+          "C1"
+        ],
+        "must_include_one_of": [
+          "C3",
+          "C4"
+        ]
+      },
+      "basis": "Caso firmado en R2 (A9), reutilizado sin cambios."
+    },
+    {
+      "id": "R2-O09",
+      "target": null,
+      "question": "¿Cómo reelabora Echeverría el concepto de valor de uso de Marx?",
+      "expected": {
+        "covered": true,
+        "must_include": [],
+        "must_include_one_of": [
+          "C2",
+          "C6"
+        ]
+      },
+      "basis": "Caso firmado en R2 (A9), reutilizado sin cambios."
+    },
+    {
+      "id": "R4-Q01",
+      "target": "C1",
+      "question": "¿Qué relación establece la obra de Echeverría con la colonialidad del poder de Aníbal Quijano?",
+      "expected": {
+        "covered": true,
+        "must_include": [
+          "C1"
+        ]
+      },
+      "basis": "Chunks con «Quijano»: C1 22, C4 8, C8 2; «colonialidad»: C1 21. El mapa nombra a Quijano solo en C8 (posible efecto E7)."
+    },
+    {
+      "id": "R4-Q02",
+      "target": "C1",
+      "question": "¿Cómo se ha relacionado la blanquitud con la colonialidad en la lectura de Echeverría?",
+      "expected": {
+        "covered": true,
+        "must_include": [
+          "C1"
+        ]
+      },
+      "basis": "«blanquitud»: C1 25, C2 15, C4 15; «colonialidad»: C1 21. El mapa nombra ambas en C1."
+    },
+    {
+      "id": "R4-Q03",
+      "target": "C1",
+      "question": "¿Qué premios o reconocimientos académicos recibió Bolívar Echeverría?",
+      "expected": {
+        "covered": true,
+        "must_include": [],
+        "must_include_one_of": [
+          "C1",
+          "C4"
+        ]
+      },
+      "basis": "«premio»: C1 2, C4 2. El mapa nombra «reconocimientos académicos» en C1."
+    },
+    {
+      "id": "R4-Q04",
+      "target": "C7",
+      "question": "¿Qué se discutió en las mesas redondas del homenaje Ziranda sobre arte y cultura?",
+      "expected": {
+        "covered": true,
+        "must_include": [
+          "C7"
+        ]
+      },
+      "basis": "«mesa redonda»: solo C7 (9); «Ziranda»: C7 12, C1 9."
+    },
+    {
+      "id": "R4-Q05",
+      "target": "C7",
+      "question": "¿Qué testimonios dieron colegas y discípulos sobre Echeverría en el homenaje de la UNAM de 2010?",
+      "expected": {
+        "covered": true,
+        "must_include": [
+          "C7"
+        ]
+      },
+      "basis": "«homenaje»: C7 12, C1 7, C4 5; «Ziranda»: C7 12, C1 9."
+    },
+    {
+      "id": "R4-Q06",
+      "target": "C8",
+      "question": "¿Cómo lee Echeverría el existencialismo de Sartre?",
+      "expected": {
+        "covered": true,
+        "must_include": [
+          "C8"
+        ]
+      },
+      "basis": "«existencialis»: C8 26; «Sartre»: C8 18, C2 9. Variante de O01 sin «metafísico»."
+    },
+    {
+      "id": "R4-Q07",
+      "target": "C8",
+      "question": "¿Qué aporta la cultura popular latinoamericana a la teoría de la comunicación según las lecturas de Echeverría?",
+      "expected": {
+        "covered": true,
+        "must_include": [
+          "C6"
+        ]
+      },
+      "basis": "El mapa lo pone en C8, pero los chunks no: «comunicación» C6 27, C4 8, C8 0; «cultura popular» C3 2, C4 2, C8 0. Esperado: el Experto con el material (C6). Mide el efecto E7 sobre C8."
+    },
+    {
+      "id": "R4-Q08",
+      "target": "C8",
+      "question": "¿Qué lugar ocupa Heidegger en las lecturas que comparan a Echeverría con el existencialismo?",
+      "expected": {
+        "covered": true,
+        "must_include": [
+          "C8"
+        ]
+      },
+      "basis": "«Heidegger»: C1 18, C2 14, C8 12; «existencialis»: C8 26. La pregunta acota a existencialismo, donde C8 concentra el material."
+    }
+  ]
+}

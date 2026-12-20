@@ -458,14 +458,32 @@ objetos con "text", "supporting_chunks" y "stance")."""
     return system, "\n".join(lines)
 
 
+def _unwrap_brackets(chunk_id: str, allowed_chunk_ids: set[str]) -> str:
+    """`[id]` → `id` solo si `id` está, exacto, entre los recuperados (A12 del registro 05).
+
+    `format_passages` muestra cada id entre corchetes y el LLM a veces los copia con ellos. Quitar
+    ese envoltorio no adivina nada: el id interior tiene que coincidir carácter por carácter. Cualquier
+    otra diferencia sigue siendo un id ajeno y la claim se descarta (X3).
+    """
+    if chunk_id not in allowed_chunk_ids and chunk_id.startswith("[") and chunk_id.endswith("]"):
+        inner = chunk_id[1:-1]
+        if inner in allowed_chunk_ids:
+            return inner
+    return chunk_id
+
+
 def validate_claims(
     drafts: Sequence[ClaimDraft], allowed_chunk_ids: set[str]
 ) -> tuple[list[Claim], list[DiscardedClaim]]:
-    """Separa las claims válidas (C3, ids ⊆ recuperados) de las descartadas, con su motivo. No repara ninguna (X3)."""
+    """Separa las claims válidas (C3, ids ⊆ recuperados) de las descartadas, con su motivo. No repara ninguna (X3).
+
+    Única normalización: el envoltorio `[id]` de la presentación de los pasajes (A12, fase 05).
+    """
     kept: list[Claim] = []
     discarded: list[DiscardedClaim] = []
     for draft in drafts:
-        foreign = [chunk_id for chunk_id in draft.supporting_chunks if chunk_id not in allowed_chunk_ids]
+        chunk_ids = [_unwrap_brackets(chunk_id, allowed_chunk_ids) for chunk_id in draft.supporting_chunks]
+        foreign = [chunk_id for chunk_id in chunk_ids if chunk_id not in allowed_chunk_ids]
         if foreign:
             discarded.append(DiscardedClaim(claim=draft, reason=f"chunk_id fuera de los recuperados: {foreign}"))
             continue
@@ -473,7 +491,7 @@ def validate_claims(
             discarded.append(DiscardedClaim(claim=draft, reason="texto vacío"))
             continue
         try:
-            kept.append(Claim(text=draft.text, supporting_chunks=draft.supporting_chunks, stance=draft.stance))
+            kept.append(Claim(text=draft.text, supporting_chunks=chunk_ids, stance=draft.stance))
         except ValidationError as exc:
             reasons = "; ".join(f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in exc.errors())
             discarded.append(DiscardedClaim(claim=draft, reason=f"no valida contra C3: {reasons}"))

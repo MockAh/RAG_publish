@@ -2,7 +2,7 @@
 
 > Compañero del plan de micro-tareas (`05-PLAN-MICROTAREAS-CONSULTA.md`).
 > Recoge hallazgos, deuda aceptada y herencias entre micro-tareas.
-> Estado: **fase en curso** · R0 firmada (2026-11-07), R1 firmada (2026-11-15), R2 firmada (2026-12-03), R3 firmada (2026-12-18), plan v1.
+> Estado: **fase en curso** · R0 firmada (2026-11-07), R1 firmada (2026-11-15), R2 firmada (2026-12-03), R3 firmada (2026-12-18), R4 firmada (2026-12-20), plan v1.
 
 ---
 
@@ -59,6 +59,34 @@
   `deepseek-v4-pro`, `llm_calls` 353–354, 0 fallos, `consultation_id` en `context`. «Masa madre» (O07 de R2)
   → `declared_by_llm`, con sugerencia de ingesta; 1 971/161 tokens, 2,2 s. «Ethos barroco y blanquitud»
   (O06) → C1, C3 y C4, sin descartes; 1 981/865 tokens, 6,8 s. Auditoría en `data/redaccion/{id}/routing.json`.
+- **A12 · `chunk_id` copiados con corchetes (R4, 2026-12-19).** En la prueba manual de O06, C1 citó sus 8
+  claims como `[doi:…#13]`, con los corchetes con que `format_passages` muestra cada id. X3 las descartó
+  todas y C1 quedó «sin evidencia» (`llm_calls` 362), con unos `gaps` que no explican la causa. Frecuencia:
+  1 de 131 consultas (0 en las 126 de N13 y 1 de `data/consult`; 1 de 4 en R4). Sin cambiar `expertos/`, el
+  resumen de R4 lo distingue: el aviso dice que se descartaron las afirmaciones, y si nadie aporta el pedido
+  queda en `failed`, no en `out_of_corpus` (C8). **Corregido (2026-12-19, a pedido del usuario):** ver E3.
+  Re-validado sin LLM el borrador guardado de C1: 8/8 claims válidas (`medium`), así que O06 habría
+  quedado `complete`.
+- **A13 · Prueba manual de R4 (2026-12-19).** `python -m redaccion consult` desde la raíz, `llm_calls`
+  355–362, 0 fallos, todas con `consultation_id`. «Transnaturalización» → C6, `complete` (8 claims).
+  Trampas de N13 «Bourdieu/habitus» y «Adorno/industria cultural» → nivel 1 (`declared_by_llm`): el
+  Orquestador no asignó a nadie (en N13, C3 y C8 sí tenían pasajes con «industria cultural»; para R14).
+  O06 → C1, C3, C4 en paralelo: `partial` (C3 y C4 aportan, C1 por A12); las tres llamadas empezaron a la
+  vez y el pedido tardó ~100 s frente a ~165 s en serie. Coste por consulta de Experto: 11–12,5 k tokens
+  de entrada, 6–10 k de salida, 44–72 s, bastante por encima de A4 (~1 740 de salida, ~20 s): las
+  sub-preguntas del Orquestador son compuestas y el razonamiento crece. Medir en R10.
+- **A14 · El mapa describe mal dónde están algunos temas (R4, 2026-12-19).** Conteo de chunks por
+  partición: «Quijano» C1 22, C4 8, C8 2 (el mapa lo nombra solo en C8); «colonialidad» C1 21, C8 1;
+  «comunicación» C6 27, C8 0 (el mapa la pone en C8). Es el problema de fondo de E7: `coherent=false` en
+  C1 y C8 se nota en descripciones que no corresponden al material. Base de los casos Q01, Q07 de R4.
+- **A15 · Prueba de ruteo de R4 (Y14, 2026-12-19).** Casos firmados por el usuario antes de correr (D4),
+  `docs/05-R4-casos.json`; `deepseek-v4-pro`, `llm_calls` 363–377, 0 fallos, 29 643/8 166 tokens, 5,1 s
+  de media; planes en `data/r4/routing.json`. **14/15.** Por Experto esperado: C1 4/4, C5 1/1, C6 1/2,
+  C7 3/3, C8 3/3; por objetivo: C1 5/5, C7 3/3, C8 3/4. Único fallo: Q07 (comunicación) → C8, donde el
+  mapa la pone y el material no está (A14). Expertos de más: 3 (O06 +C2; Q01 +C8 y Q07 C8 en lugar de C6, ambos por A14).
+  **Regla E7 firmada: 1 fallo en C1/C8 → no se añade el aviso de `coherent`** (Y14 cerrada).
+  El coste de A14 no es el aviso sino el ruteo: en Q07, C8 respondería sin evidencia y el pedido
+  podría declararse `out_of_corpus` con el material en C6. Decisión sobre A14 pendiente (D6).
 
 ## B · Deuda técnica aceptada
 
@@ -84,6 +112,13 @@
 - **C5 · El respaldo del Orquestador no entra solo (R3).** `claude-sonnet-5-5` se elige con
   `REDACCION_ORCHESTRATOR_PROVIDER=anthropic`; no hay cambio automático ante un fallo de DeepSeek.
   Se añade si las corridas muestran fallos reales (medir antes de agregar complejidad).
+- **C7 · «Aporta evidencia» = evidencia y `confidence` ≠ `low` (R4; decisión del usuario, 2026-12-18).**
+  Lo decide `redaccion.consultation.contributes`. En N13, 5 de 45 trampas dieron `low` con evidencia
+  parcial y los 18 controles fueron `high` o `medium`: con esta regla las 45 caen en nivel 2. Un `low`
+  con evidencia útil no llega al Redactor; sus `gaps` se avisan. No es un umbral numérico (regla 7).
+- **C8 · Un fallo no es «fuera de corpus» (R4).** Si ningún Experto aporta y alguno falló (excepción) o
+  perdió todas sus claims por descarte (A12), el pedido queda en `failed` con su propia declaración. Un
+  Experto que falla no detiene a los demás (`ExpertCall.error`).
 - **C6 · Prompt del Orquestador congelado (R3).** Es el de R2, literal; un test lo compara con
   `redaccion/sondeo.py`. Cambiarlo exige volver a medir (A9).
 
@@ -98,6 +133,22 @@
   preguntas, los Expertos esperados y la regla de decisión (por ejemplo, «≥ 2 errores de ruteo
   concentrados en C1 o C8 → se añade el aviso de `coherent`») se firman antes de la corrida, como en
   R2 (A8): un umbral fijado después de ver los resultados puede acomodarse a ellos.
+- **D6 · A14, descripciones del mapa (R4).** Corrección posible sin cambiar C4: completar `keywords` de
+  cada entrada con los términos distintivos de los chunks de su partición (por código, sin LLM), regenerar
+  el mapa y repetir los 15 casos de A15. Toca un artefacto de fase 04 (`data/synthesis_map.json`, N11):
+  pendiente de decisión del usuario. R14 dirá si produce falsos `out_of_corpus`.
+- **D7 · Ingesta continua (propuesta, 2026-12-20; candidata a fase 06, tras cerrar la 05).** Hoy el
+  Excavador repite la búsqueda completa (`INSERT OR REPLACE`), la Biblioteca ya es incremental
+  (`has_paper`) y los Expertos no lo son: todo cuelga del `run_id` (hash de `expert_vectors.npz`).
+  Propuesta: (1) Excavador en modo «novedades» (tabla `ingest_runs`, filtro por fecha de OpenAlex a
+  sondear con llamadas reales, trabajos que citan al corpus vía `get_citing`, `first_seen`, sin pisar
+  lo existente; toca `excavador/`, causa documentada); (2) Biblioteca sin cambios; (3) ciclo corto:
+  partición congelada, cada paper nuevo al centroide más cercano, regenerar solo las síntesis de los
+  Expertos tocados y el mapa (separar versión de partición y versión de corpus); (4) ciclo largo con
+  firma humana: re-clustering completo cuando las señales lo sugieran, conservando el mapa anterior;
+  (5) disparo local (cron en WSL o Programador de tareas), no en la nube. No mejora la cobertura (66 %
+  solo abstract). Decisiones pendientes del usuario: frecuencia, uno o varios temas, aprobación manual
+  de aceptados, estabilidad de los ids C0–C8 entre ciclos largos.
 - **D5 · Y9 se prueba con los 7 `contradicts` reales (R3 → R5).** El test de R5 usa los 2 pares con
   gemelo (C6, C8) y los 5 solos (C0, C1, C2, C4 ×2) de A1, no casos inventados. Las claims de C5 traen
   `stance`, así que la regla se aplica por código.
@@ -111,6 +162,10 @@
 - **E2 · A26 de fase 04 queda absorbida (R3; decisión del usuario, 2026-12-16).** La prosa de `answer`
   no llega al Redactor (Y4), y la fidelidad de cada claim se mide sin trabajo aparte: el Verificador
   juzga cada oración contra el chunk que cita. No se mide por separado. La cita textual se mide en R13.
+- **E3 · `validate_claims` quita el envoltorio `[id]` (R4, 2026-12-19; cambio en `expertos/`, fase 04
+  cerrada, con causa A12).** Solo si el id interior coincide exacto con un recuperado; cualquier otra
+  diferencia se sigue descartando (X3). Afecta también a la síntesis (N8/N9), que no se regenera: sus 128
+  claims ya pasaron sin este caso. Test en `test_expertos_synthesis_draft.py`.
 
 ## F · Higiene de proceso
 
@@ -128,3 +183,4 @@ y `llm_calls.error` antes de relanzar algo que gasta cuota).
 | R1 | Bootstrap `redaccion/` | ✅ 2026-11-15 |
 | R2 | Sondeo del proveedor del Verificador (y Orquestador) | ✅ 2026-12-03 |
 | R3 | Orquestador 1/2 | ✅ 2026-12-18 |
+| R4 | Orquestador 2/2 | ✅ 2026-12-20 |

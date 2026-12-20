@@ -84,7 +84,7 @@ def test_out_of_map_question_declares_and_calls_no_expert():
     result = orchestrate("¿Cómo se hace la masa madre?", _map(), llm, spy, model="m", consultation_id=CID)
 
     assert spy.calls == []
-    assert result.answers == []
+    assert result.calls == []
     assert not result.plan.covered
     assert result.plan.out_of_map == "declared_by_llm"
     assert result.plan.declaration.startswith(DECLARATION_NOT_COVERED)
@@ -98,8 +98,9 @@ def test_covered_question_calls_each_assigned_expert_once():
 
     result = orchestrate("Compara", _map(), llm, spy, model="m", consultation_id=CID)
 
-    assert [a.expert_id for a in spy.calls] == ["C1", "C3"]
-    assert result.answers == ["respuesta de C1", "respuesta de C3"]
+    assert sorted(a.expert_id for a in spy.calls) == ["C1", "C3"]  # en paralelo: el orden de llamada no está fijo
+    assert [c.result for c in result.calls] == ["respuesta de C1", "respuesta de C3"]  # el del plan, sí
+    assert all(c.error is None for c in result.calls)
     assert result.plan.covered and result.plan.declaration is None
 
 
@@ -295,3 +296,36 @@ def test_fallback_without_key_is_a_startup_error(monkeypatch, tmp_path):
 
     with pytest.raises(ValueError, match="REDACCION_ANTHROPIC_API_KEY"):
         make_orchestrator_client(rs, es)
+
+
+# --- R4: consulta en paralelo ---------------------------------------------------------
+
+
+def test_experts_run_in_parallel():
+    """Cuatro Expertos que esperan a los demás solo terminan si corren a la vez."""
+    import threading
+
+    barrier = threading.Barrier(4, timeout=5)
+
+    def ask(a):
+        barrier.wait()
+        return a.expert_id
+
+    llm = LLM(_draft(True, *[(f"C{i}", f"¿{i}?") for i in range(4)]))
+    result = orchestrate("¿a?", _map(), llm, ask, model="m", consultation_id=CID)
+
+    assert [c.result for c in result.calls] == ["C0", "C1", "C2", "C3"]
+
+
+def test_a_failing_expert_does_not_stop_the_others():
+    def ask(a):
+        if a.expert_id == "C1":
+            raise LLMOutputError("JSON inválido")
+        return a.expert_id
+
+    llm = LLM(_draft(True, ("C0", "¿a?"), ("C1", "¿b?"), ("C2", "¿c?")))
+    result = orchestrate("¿a?", _map(), llm, ask, model="m", consultation_id=CID)
+
+    assert [(c.result, c.error) for c in result.calls] == [
+        ("C0", None), (None, "LLMOutputError: JSON inválido"), ("C2", None)
+    ]
